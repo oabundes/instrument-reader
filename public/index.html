@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Lector de Instrumentos</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f4f0;
+      --card: #ffffff;
+      --border: #e0deda;
+      --text: #1a1a18;
+      --muted: #6b6a66;
+      --accent: #1a1a18;
+      --green-bg: #eaf3de;
+      --green-txt: #3b6d11;
+      --amber-bg: #faeeda;
+      --amber-txt: #854f0b;
+      --radius: 14px;
+      --radius-sm: 8px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 0;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 0 0 40px;
+    }
+
+    /* Header */
+    .header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header-icon {
+      width: 36px; height: 36px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .header-icon svg { fill: none; stroke: #fff; stroke-width: 1.8; }
+    .header h1 { font-size: 16px; font-weight: 600; }
+    .header p { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+    /* Sections */
+    .section { margin: 16px 12px 0; }
+
+    /* Camera zone */
+    .camera-zone {
+      background: var(--card);
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.2s;
+      position: relative;
+    }
+    .camera-zone:hover { border-color: #aaa; }
+    .camera-zone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+
+    .camera-placeholder {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 40px 20px; gap: 10px;
+    }
+    .camera-placeholder svg { width: 40px; height: 40px; stroke: var(--muted); }
+    .camera-placeholder p { font-size: 14px; color: var(--muted); text-align: center; }
+    .camera-placeholder span { font-size: 12px; color: #bbb; }
+
+    #preview {
+      width: 100%; max-height: 280px; object-fit: contain;
+      display: none; background: #f0ede8;
+    }
+
+    /* Form */
+    .form-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      padding: 16px;
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .form-row:last-child { margin-bottom: 0; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .field input, .field select {
+      font-size: 14px; padding: 9px 10px;
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--bg); color: var(--text);
+      -webkit-appearance: none; appearance: none;
+    }
+    .field input:focus, .field select:focus {
+      outline: none; border-color: var(--accent);
+    }
+
+    /* Button */
+    .btn-analyze {
+      width: 100%; padding: 14px;
+      background: var(--accent); color: #fff;
+      border: none; border-radius: var(--radius);
+      font-size: 15px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-analyze:active { transform: scale(0.98); }
+    .btn-analyze:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-analyze svg { stroke: #fff; }
+
+    /* Spinner */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Result card */
+    .result-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: none;
+    }
+    .result-header {
+      padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .result-title { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 4px 12px;
+      border-radius: 20px;
+    }
+    .badge-ok { background: var(--green-bg); color: var(--green-txt); }
+    .badge-warn { background: var(--amber-bg); color: var(--amber-txt); }
+
+    .result-body { padding: 16px; }
+
+    /* Gauge */
+    .gauge-wrap { display: flex; justify-content: center; margin-bottom: 12px; }
+
+    .reading-value {
+      font-size: 52px; font-weight: 700; line-height: 1;
+      letter-spacing: -2px; color: var(--text);
+    }
+    .reading-unit { font-size: 16px; color: var(--muted); margin-top: 2px; margin-bottom: 12px; }
+
+    .ai-note {
+      font-size: 13px; color: var(--muted);
+      background: var(--bg); border-radius: var(--radius-sm);
+      padding: 10px 12px; margin-bottom: 14px;
+      border-left: 3px solid var(--border);
+    }
+
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .meta-item { display: flex; flex-direction: column; gap: 2px; }
+    .meta-label { font-size: 10px; font-weight: 600; color: #bbb; text-transform: uppercase; letter-spacing: 0.06em; }
+    .meta-value { font-size: 13px; font-weight: 500; color: var(--text); }
+
+    /* Nueva lectura button */
+    .btn-reset {
+      width: 100%; padding: 12px;
+      background: transparent; color: var(--muted);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      font-size: 14px; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-reset:hover { background: var(--card); }
+
+    /* Error */
+    .error-box {
+      background: #fff0f0; border: 1px solid #ffc9c9;
+      border-radius: var(--radius-sm); padding: 12px 14px;
+      font-size: 13px; color: #a32d2d; display: none;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-icon">
+      <svg viewBox="0 0 24 24" width="20" height="20">
+        <circle cx="12" cy="12" r="9"/>
+        <line x1="12" y1="12" x2="12" y2="6"/>
+        <line x1="12" y1="12" x2="16" y2="14"/>
+        <circle cx="12" cy="12" r="1.5" fill="#fff" stroke="none"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Lector de Instrumentos</h1>
+      <p>Análisis con IA</p>
+    </div>
+  </div>
+
+  <!-- Foto -->
+  <div class="section">
+    <div class="camera-zone" id="cameraZone">
+      <input type="file" id="fileInput" accept="image/*" capture="environment" onchange="handleFile(event)">
+      <img id="preview" alt="Vista previa">
+      <div class="camera-placeholder" id="placeholder">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <p>Toca para fotografiar el instrumento</p>
+        <span>También puedes seleccionar una imagen de tu galería</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulario -->
+  <div class="section" id="formSection" style="display:none">
+    <div class="form-card">
+      <div class="form-row">
+        <div class="field">
+          <label>ID del instrumento</label>
+          <input type="text" id="instrId" placeholder="Ej: MAN-01" value="INSTR-01">
+        </div>
+        <div class="field">
+          <label>Tipo</label>
+          <select id="instrType">
+            <option value="manómetro">Manómetro</option>
+            <option value="termómetro">Termómetro</option>
+            <option value="presostato">Presostato</option>
+            <option value="flujómetro">Flujómetro</option>
+            <option value="voltímetro">Voltímetro</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>Rango mínimo normal</label>
+          <input type="number" id="rangeMin" placeholder="0" value="0">
+        </div>
+        <div class="field">
+          <label>Rango máximo normal</label>
+          <input type="number" id="rangeMax" placeholder="100" value="10">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Botón analizar -->
+  <div class="section" id="btnSection" style="display:none">
+    <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        <line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
+      </svg>
+      Analizar con IA
+    </button>
+    <div class="error-box" id="errorBox"></div>
+  </div>
+
+  <!-- Resultado -->
+  <div class="section" id="resultSection">
+    <div class="result-card" id="resultCard">
+      <div class="result-header">
+        <span class="result-title" id="resultTitle">Lectura detectada</span>
+        <span class="badge" id="statusBadge">—</span>
+      </div>
+      <div class="result-body">
+        <div class="gauge-wrap">
+          <svg id="gaugeSvg" width="200" height="110" viewBox="0 0 200 110"></svg>
+        </div>
+        <div class="reading-value" id="readingValue">—</div>
+        <div class="reading-unit" id="readingUnit">—</div>
+        <div class="ai-note" id="aiNote">—</div>
+        <div class="meta-grid">
+          <div class="meta-item"><span class="meta-label">Instrumento</span><span class="meta-value" id="metaId">—</span></div>
+          <div class="meta-item"><span class="meta-label">Fecha y hora</span><span class="meta-value" id="metaTime">—</span></div>
+          <div class="meta-item"><span class="meta-label">Tipo · Marca</span><span class="meta-value" id="metaTipo">—</span></div>
+          <div class="meta-item"><span class="meta-label">Estado</span><span class="meta-value" id="metaEstado">—</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nueva lectura -->
+  <div class="section" id="resetSection" style="display:none">
+    <button class="btn-reset" onclick="reset()">+ Nueva lectura</button>
+  </div>
+
+</div>
+
+<script>
+  let imageFile = null;
+
+  function handleFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    imageFile = file;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const preview = document.getElementById('preview');
+      preview.src = ev.target.result;
+      preview.style.display = 'block';
+      document.getElementById('placeholder').style.display = 'none';
+      document.getElementById('formSection').style.display = 'block';
+      document.getElementById('btnSection').style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function analyze() {
+    const btn = document.getElementById('analyzeBtn');
+    const errorBox = document.getElementById('errorBox');
+    errorBox.style.display = 'none';
+
+    btn.disabled = true;
+    btn.innerHTML = '<div class="spinner"></div> Analizando...';
+
+    const formData = new FormData();
+    formData.append('imagen', imageFile);
+    formData.append('instrId', document.getElementById('instrId').value);
+    formData.append('tipo', document.getElementById('instrType').value);
+    formData.append('rangoMin', document.getElementById('rangeMin').value);
+    formData.append('rangoMax', document.getElementById('rangeMax').value);
+
+    try {
+      const res = await fetch('/analizar', { method: 'POST', body: formData });
+      const data = await res.json();
+
+      if (!data.ok) throw new Error(data.error || 'Error desconocido');
+
+      showResult(data);
+    } catch (err) {
+      errorBox.textContent = '⚠ ' + err.message;
+      errorBox.style.display = 'block';
+      btn.disabled = false;
+      btn.innerHTML = 'Reintentar';
+    }
+  }
+
+  function drawGauge(valor, min, max) {
+    const pct = Math.min(Math.max((valor - min) / (max - min), 0), 1);
+    const angle = -210 + pct * 240;
+    const rad = angle * Math.PI / 180;
+    const cx = 100, cy = 95, r = 72;
+    const nx = cx + r * Math.cos(rad);
+    const ny = cy + r * Math.sin(rad);
+
+    const arcD = (endAngle) => {
+      const r2 = angle * Math.PI / 180;
+      const ea = endAngle * Math.PI / 180;
+      return `M ${cx + r * Math.cos(-210 * Math.PI / 180)} ${cy + r * Math.sin(-210 * Math.PI / 180)} A ${r} ${r} 0 1 1 ${cx + r * Math.cos(ea)} ${cy + r * Math.sin(ea)}`;
+    };
+
+    document.getElementById('gaugeSvg').innerHTML = `
+      <path d="M ${cx + r * Math.cos(-210*Math.PI/180)} ${cy + r * Math.sin(-210*Math.PI/180)} A ${r} ${r} 0 1 1 ${cx + r * Math.cos(30*Math.PI/180)} ${cy + r * Math.sin(30*Math.PI/180)}"
+        fill="none" stroke="#e8e6e0" stroke-width="10" stroke-linecap="round"/>
+      <path d="M ${cx + r * Math.cos(-210*Math.PI/180)} ${cy + r * Math.sin(-210*Math.PI/180)} A ${r} ${r} 0 ${pct > 0.5 ? 1 : 0} 1 ${nx} ${ny}"
+        fill="none" stroke="#1a1a18" stroke-width="10" stroke-linecap="round"/>
+      <line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="#1a1a18" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="5" fill="#888" />
+      <text x="${cx - r - 4}" y="${cy + 8}" font-size="11" fill="#888" text-anchor="end">${min}</text>
+      <text x="${cx + r + 4}" y="${cy + 8}" font-size="11" fill="#888" text-anchor="start">${max}</text>
+    `;
+  }
+
+  function showResult(data) {
+    const valor = parseFloat(data.valor);
+    drawGauge(valor, data.rangoMin, data.rangoMax);
+
+    document.getElementById('readingValue').textContent = data.valor;
+    document.getElementById('readingUnit').textContent = data.unidad;
+    document.getElementById('aiNote').textContent = data.nota;
+    document.getElementById('metaId').textContent = data.instrId;
+    document.getElementById('metaTipo').textContent = data.tipo + (data.marca !== 'Desconocida' ? ' · ' + data.marca : '');
+
+    const ts = new Date(data.timestamp);
+    document.getElementById('metaTime').textContent =
+      ts.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) + ' · ' +
+      ts.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
+
+    const badge = document.getElementById('statusBadge');
+    if (data.enRango) {
+      badge.textContent = 'Normal';
+      badge.className = 'badge badge-ok';
+      document.getElementById('metaEstado').textContent = 'Dentro de rango';
+    } else {
+      badge.textContent = '⚠ Fuera de rango';
+      badge.className = 'badge badge-warn';
+      document.getElementById('metaEstado').textContent = `Revisar — rango ${data.rangoMin}–${data.rangoMax}`;
+    }
+
+    document.getElementById('resultTitle').textContent = `Confianza: ${data.confianza}`;
+    document.getElementById('resultCard').style.display = 'block';
+    document.getElementById('resetSection').style.display = 'block';
+    document.getElementById('btnSection').style.display = 'none';
+
+    document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function reset() {
+    imageFile = null;
+    document.getElementById('preview').style.display = 'none';
+    document.getElementById('placeholder').style.display = 'flex';
+    document.getElementById('formSection').style.display = 'none';
+    document.getElementById('btnSection').style.display = 'none';
+    document.getElementById('resultCard').style.display = 'none';
+    document.getElementById('resetSection').style.display = 'none';
+    document.getElementById('errorBox').style.display = 'none';
+    document.getElementById('fileInput').value = '';
+    const btn = document.getElementById('analyzeBtn');
+    btn.disabled = false;
+    btn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg> Analizar con IA`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+</body>
+</html>
